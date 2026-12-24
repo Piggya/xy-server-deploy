@@ -1,0 +1,2 @@
+# alias|host|port|user|key_file|note
+panel-server|203.0.113.10|22|root|panel-server_ed25519|示例行，替换为真实主机

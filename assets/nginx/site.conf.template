@@ -1,0 +1,80 @@
+# 反代站点模板：复制到 /opt/<service>/conf/nginx/site.conf
+# 替换 example.com 与上游服务名/端口。
+# 本文件由 nginx 的 conf.d 加载（http 上下文），map 可放在这里。
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 80;
+    server_name example.com;
+
+    client_max_body_size 50m;
+    server_tokens off;
+
+    # 使用 certbot 签发时启用；需把 certbot-www 卷挂载到 /var/www/certbot
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        proxy_pass http://app:3000;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # WebSocket
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        proxy_connect_timeout 10s;
+        proxy_read_timeout    300s;
+        proxy_send_timeout    300s;
+
+        # SSE / 流式响应时取消缓冲
+        # proxy_buffering off;
+    }
+
+    # 管理路径加认证（先生成 /etc/nginx/.htpasswd）
+    # location /admin/ {
+    #     auth_basic "restricted";
+    #     auth_basic_user_file /etc/nginx/.htpasswd;
+    #     proxy_pass http://app:3000;
+    # }
+
+    # 基础安全响应头
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer-when-downgrade always;
+    add_header X-Frame-Options SAMEORIGIN always;
+}
+
+# HTTPS 示例（certbot 签发后启用）
+# server {
+#     listen 443 ssl;
+#     http2 on;
+#     server_name example.com;
+#
+#     ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+#     ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+#     ssl_protocols       TLSv1.2 TLSv1.3;
+#     ssl_session_cache   shared:SSL:10m;
+#     ssl_session_timeout 1d;
+#
+#     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+#
+#     location / {
+#         proxy_pass http://app:3000;
+#         proxy_http_version 1.1;
+#         proxy_set_header Host              $host;
+#         proxy_set_header X-Real-IP         $remote_addr;
+#         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#         proxy_set_header Upgrade           $http_upgrade;
+#         proxy_set_header Connection        $connection_upgrade;
+#     }
+# }
